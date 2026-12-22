@@ -83,7 +83,7 @@ fun GalleryScreen() {
 }
 
 @Composable
-private fun Thumbnail(item: MediaItem) {
+internal fun Thumbnail(item: MediaItem) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(null, item.uri) {
         value = withContext(Dispatchers.IO) {
@@ -95,7 +95,7 @@ private fun Thumbnail(item: MediaItem) {
     }
 }
 
-private fun open(context: Context, item: MediaItem) {
+internal fun open(context: Context, item: MediaItem) {
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(item.uri, if (item.isVideo) "video/*" else "image/*")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

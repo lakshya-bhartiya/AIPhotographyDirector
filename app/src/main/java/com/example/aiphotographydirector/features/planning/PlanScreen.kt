@@ -64,7 +64,7 @@ private fun Section(title: String, body: String) {
 }
 
 @Composable
-fun PlanScreen(onOpenCamera: () -> Unit) {
+fun PlanScreen(onOpenCamera: () -> Unit, onStartSession: (String, String, String) -> Unit) {
     var category by rememberSaveable { mutableStateOf(0) }
     var place by rememberSaveable { mutableStateOf(0) }
     var mode by rememberSaveable { mutableStateOf(0) }
@@ -101,5 +101,9 @@ fun PlanScreen(onOpenCamera: () -> Unit) {
             Section("Subject", "Relax your shoulders, shift weight to one leg and give your hands something to do.")
         }
         Button(onClick = onOpenCamera, modifier = Modifier.fillMaxWidth()) { Text("Open camera") }
+        OutlinedButton(
+            onClick = { onStartSession(c.name, places[place], modes[mode]) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Start session") }
     }
 }

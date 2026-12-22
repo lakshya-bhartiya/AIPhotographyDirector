@@ -114,6 +114,7 @@ private fun CameraContent() {
                 seconds = event.recordingStats.recordedDurationNanos / 1_000_000_000
             } else if (event is VideoRecordEvent.Finalize) {
                 recording = null
+                if (!event.hasError()) vm.addCapture(event.outputResults.outputUri)
                 toast(context, if (event.hasError()) "Recording ended with error ${event.error}" else "Video saved")
             }
         }
@@ -190,6 +191,7 @@ private fun CameraContent() {
                     takePhoto(context, controller) { uri ->
                         saving = false
                         vm.reviewUri = uri
+                        uri?.let(vm::addCapture)
                     }
                 } else if (recording != null) {
                     recording?.stop()
