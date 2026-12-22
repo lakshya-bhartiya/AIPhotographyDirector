@@ -1,5 +1,8 @@
-package com.example.aiphotographydirector
+package com.example.aiphotographydirector.features.camera
 
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.aiphotographydirector.features.pose.PoseLayer
+import com.example.aiphotographydirector.features.review.ReviewCard
 import android.Manifest
 import android.annotation.SuppressLint
 import androidx.camera.video.MediaStoreOutputOptions
@@ -72,6 +75,16 @@ private fun CameraContent() {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val controller = remember { LifecycleCameraController(context) }
+    val vm: CameraViewModel = viewModel()
+
+    // Re-apply saved settings to the new controller, for example after rotation.
+    LaunchedEffect(controller) {
+        controller.setEnabledUseCases(
+            if (vm.videoMode) CameraController.VIDEO_CAPTURE
+            else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
+        )
+        controller.imageCaptureFlashMode = vm.flash
+    }
     var saving by remember { mutableStateOf(false) }
 
     // Binds the camera to the lifecycle and releases it when leaving this screen.
@@ -90,10 +103,7 @@ private fun CameraContent() {
     val info = if (zoom != null) controller.cameraInfo else null
     val exposure = info?.exposureState
     var ev by remember(info) { mutableStateOf(exposure?.exposureCompensationIndex?.toFloat() ?: 0f) }
-    var flash by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
 
-    var reviewUri by remember { mutableStateOf<Uri?>(null) }
-    var videoMode by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var seconds by remember { mutableStateOf(0L) }
 
@@ -117,7 +127,7 @@ private fun CameraContent() {
             factory = { PreviewView(it).apply { this.controller = controller } },
             modifier = Modifier.fillMaxSize()
         )
-        if (!videoMode) PoseLayer(controller)
+        if (!vm.videoMode) PoseLayer(controller)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.5f))
@@ -150,22 +160,22 @@ private fun CameraContent() {
             Text("REC %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red)
         }
         TextButton(enabled = recording == null && !saving, onClick = {
-            videoMode = !videoMode
+            vm.videoMode = !vm.videoMode
             controller.setEnabledUseCases(
-                if (videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
+                if (vm.videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             )
-        }) { Text(if (videoMode) "Switch to photo" else "Switch to video") }
+        }) { Text(if (vm.videoMode) "Switch to photo" else "Switch to video") }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!videoMode && info?.hasFlashUnit() == true) {
+            if (!vm.videoMode && info?.hasFlashUnit() == true) {
                 FilledTonalButton(onClick = {
-                    flash = when (flash) {
+                    vm.flash = when (vm.flash) {
                         ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
                         ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
                         else -> ImageCapture.FLASH_MODE_OFF
                     }
-                    controller.imageCaptureFlashMode = flash
+                    controller.imageCaptureFlashMode = vm.flash
                 }) {
-                    Text(when (flash) {
+                    Text(when (vm.flash) {
                         ImageCapture.FLASH_MODE_AUTO -> "Flash auto"
                         ImageCapture.FLASH_MODE_ON -> "Flash on"
                         else -> "Flash off"
@@ -174,12 +184,12 @@ private fun CameraContent() {
             }
             FilledTonalButton(enabled = !saving && recording == null, onClick = { flip(context, controller) }) { Text("Flip") }
             Button(enabled = !saving, onClick = {
-                if (!videoMode) {
+                if (!vm.videoMode) {
                     saving = true
-                    reviewUri = null
+                    vm.reviewUri = null
                     takePhoto(context, controller) { uri ->
                         saving = false
-                        reviewUri = uri
+                        vm.reviewUri = uri
                     }
                 } else if (recording != null) {
                     recording?.stop()
@@ -191,78 +201,14 @@ private fun CameraContent() {
             }) {
                 Text(when {
                     recording != null -> "Stop"
-                    videoMode -> "Record"
+                    vm.videoMode -> "Record"
                     saving -> "Saving..."
                     else -> "Capture"
                 })
             }
         }
         }
-        reviewUri?.let { ReviewCard(it, { reviewUri = null }, Modifier.align(Alignment.Center)) }
+        vm.reviewUri?.let { ReviewCard(it, { vm.reviewUri = null }, Modifier.align(Alignment.Center)) }
     }
 }
 
-private fun toast(context: Context, text: String) =
-    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-
-private fun flip(context: Context, controller: LifecycleCameraController) {
-    val next = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
-        CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-    try {
-        if (controller.hasCamera(next)) controller.cameraSelector = next
-        else toast(context, "Camera not available")
-    } catch (e: IllegalStateException) {
-        toast(context, "Camera is still starting")
-    }
-}
-
-/** Saves a real camera capture to Pictures/AIPhotographyDirector. */
-private fun takePhoto(context: Context, controller: LifecycleCameraController, onDone: (Uri?) -> Unit) {
-    val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, "APD_${System.currentTimeMillis()}")
-        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/AIPhotographyDirector")
-    }
-    val options = ImageCapture.OutputFileOptions.Builder(
-        context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
-    ).build()
-    try {
-        controller.takePicture(options, context.mainExecutor, object : ImageCapture.OnImageSavedCallback {
-            override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                toast(context, "Photo saved"); onDone(result.savedUri)
-            }
-            override fun onError(e: ImageCaptureException) {
-                toast(context, "Capture failed: ${e.message}"); onDone(null)
-            }
-        })
-    } catch (e: IllegalStateException) {
-        toast(context, "Camera is not ready"); onDone(null)
-    }
-}
-
-private fun hasMic(context: Context) =
-    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-/** Records to Movies/AIPhotographyDirector. Returns null if the camera is not ready. */
-@SuppressLint("MissingPermission")
-private fun startVideo(
-    context: Context,
-    controller: LifecycleCameraController,
-    onEvent: (VideoRecordEvent) -> Unit
-): Recording? {
-    val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, "APD_${System.currentTimeMillis()}")
-        put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/AIPhotographyDirector")
-    }
-    val options = MediaStoreOutputOptions.Builder(
-        context.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-    ).setContentValues(values).build()
-    val audio = if (hasMic(context)) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED
-    return try {
-        controller.startRecording(options, audio, context.mainExecutor) { onEvent(it) }
-    } catch (e: IllegalStateException) {
-        toast(context, "Camera is not ready")
-        null
-    }
-}

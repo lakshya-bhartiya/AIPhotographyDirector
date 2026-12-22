@@ -30,4 +30,6 @@ dependencies {
     implementation("androidx.camera:camera-video:1.4.1")
     implementation("androidx.camera:camera-mlkit-vision:1.4.1")
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 }

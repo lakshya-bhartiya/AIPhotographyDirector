@@ -1,4 +1,5 @@
-package com.example.aiphotographydirector
+package com.example.aiphotographydirector.features.pose
+
 
 import androidx.compose.ui.geometry.Offset
 import com.google.mlkit.vision.pose.PoseLandmark

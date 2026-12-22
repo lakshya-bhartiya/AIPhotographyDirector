@@ -1,4 +1,5 @@
-package com.example.aiphotographydirector
+package com.example.aiphotographydirector.features.pose
+
 
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController

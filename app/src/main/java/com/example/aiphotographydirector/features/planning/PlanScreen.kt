@@ -1,4 +1,5 @@
-package com.example.aiphotographydirector
+package com.example.aiphotographydirector.features.planning
+
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*

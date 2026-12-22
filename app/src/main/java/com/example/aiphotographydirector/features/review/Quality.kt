@@ -1,4 +1,5 @@
-package com.example.aiphotographydirector
+package com.example.aiphotographydirector.features.review
+
 
 import android.content.Context
 import android.graphics.Bitmap
