@@ -116,6 +116,7 @@ private fun CameraContent() {
             factory = { PreviewView(it).apply { this.controller = controller } },
             modifier = Modifier.fillMaxSize()
         )
+        if (!videoMode) PoseLayer(controller)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.5f))
@@ -150,7 +151,7 @@ private fun CameraContent() {
         TextButton(enabled = recording == null && !saving, onClick = {
             videoMode = !videoMode
             controller.setEnabledUseCases(
-                if (videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE
+                if (videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             )
         }) { Text(if (videoMode) "Switch to photo" else "Switch to video") }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

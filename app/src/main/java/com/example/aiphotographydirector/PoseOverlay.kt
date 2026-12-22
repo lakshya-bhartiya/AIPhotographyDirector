@@ -1,0 +1,94 @@
+package com.example.aiphotographydirector
+
+import androidx.camera.mlkit.vision.MlKitAnalyzer
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.pose.Pose
+import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.PoseLandmark
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import kotlin.math.abs
+import kotlin.math.atan2
+
+// Pairs of body points joined by a line.
+private val bones = listOf(
+    PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
+    PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP,
+    PoseLandmark.LEFT_SHOULDER to PoseLandmark.LEFT_HIP,
+    PoseLandmark.RIGHT_SHOULDER to PoseLandmark.RIGHT_HIP,
+    PoseLandmark.LEFT_SHOULDER to PoseLandmark.LEFT_ELBOW,
+    PoseLandmark.LEFT_ELBOW to PoseLandmark.LEFT_WRIST,
+    PoseLandmark.RIGHT_SHOULDER to PoseLandmark.RIGHT_ELBOW,
+    PoseLandmark.RIGHT_ELBOW to PoseLandmark.RIGHT_WRIST,
+    PoseLandmark.LEFT_HIP to PoseLandmark.LEFT_KNEE,
+    PoseLandmark.LEFT_KNEE to PoseLandmark.LEFT_ANKLE,
+    PoseLandmark.RIGHT_HIP to PoseLandmark.RIGHT_KNEE,
+    PoseLandmark.RIGHT_KNEE to PoseLandmark.RIGHT_ANKLE
+)
+
+/** Returns the point only if ML Kit is reasonably sure it is in the frame. */
+private fun Pose.point(type: Int): Offset? =
+    getPoseLandmark(type)?.takeIf { it.inFrameLikelihood > 0.7f }
+        ?.let { Offset(it.position.x, it.position.y) }
+
+private fun advice(pose: Pose?): String {
+    val left = pose?.point(PoseLandmark.LEFT_SHOULDER)
+    val right = pose?.point(PoseLandmark.RIGHT_SHOULDER)
+    if (left == null || right == null) return "Show both shoulders in the frame"
+    val tilt = Math.toDegrees(atan2(abs(left.y - right.y), abs(left.x - right.x)).toDouble())
+    return if (tilt > 8) "Level your shoulders" else "Shoulders look level"
+}
+
+@Composable
+fun PoseLayer(controller: LifecycleCameraController) {
+    val context = LocalContext.current
+    var pose by remember { mutableStateOf<Pose?>(null) }
+
+    DisposableEffect(controller) {
+        val detector = PoseDetection.getClient(
+            PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build()
+        )
+        // MlKitAnalyzer converts points to preview coordinates and closes each frame.
+        controller.setImageAnalysisAnalyzer(
+            context.mainExecutor,
+            MlKitAnalyzer(
+                listOf(detector), CameraController.COORDINATE_SYSTEM_VIEW_REFERENCED, context.mainExecutor
+            ) { result -> pose = result.getValue(detector) }
+        )
+        onDispose {
+            controller.clearImageAnalysisAnalyzer()
+            detector.close()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            val p = pose ?: return@Canvas
+            bones.forEach { (a, b) ->
+                val start = p.point(a)
+                val end = p.point(b)
+                if (start != null && end != null) {
+                    drawLine(Color.Green, start, end, strokeWidth = 6f)
+                    drawCircle(Color.White, 8f, start)
+                    drawCircle(Color.White, 8f, end)
+                }
+            }
+        }
+        Text(
+            advice(pose), color = Color.White,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp)
+                .background(Color.Black.copy(alpha = 0.6f)).padding(8.dp)
+        )
+    }
+}
