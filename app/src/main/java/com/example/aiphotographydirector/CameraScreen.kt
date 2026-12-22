@@ -12,11 +12,16 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ZoomState
+import androidx.lifecycle.Observer
+import kotlin.math.roundToInt
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -69,20 +74,74 @@ private fun CameraContent() {
         onDispose { controller.unbind() }
     }
 
+    // Updates once the camera is ready, on zoom changes and after flipping.
+    var zoom by remember { mutableStateOf<ZoomState?>(null) }
+    DisposableEffect(owner) {
+        val observer = Observer<ZoomState> { zoom = it }
+        controller.zoomState.observe(owner, observer)
+        onDispose { controller.zoomState.removeObserver(observer) }
+    }
+    val info = if (zoom != null) controller.cameraInfo else null
+    val exposure = info?.exposureState
+    var ev by remember(info) { mutableStateOf(exposure?.exposureCompensationIndex?.toFloat() ?: 0f) }
+    var flash by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
+
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { PreviewView(it).apply { this.controller = controller } },
             modifier = Modifier.fillMaxSize()
         )
-        Row(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.5f))
+                .navigationBarsPadding().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+        zoom?.let { z ->
+            if (z.maxZoomRatio > z.minZoomRatio) {
+                Text("Zoom ${(z.zoomRatio * 10).roundToInt() / 10f}x", color = Color.White)
+                Slider(
+                    value = z.zoomRatio.coerceIn(z.minZoomRatio, z.maxZoomRatio),
+                    onValueChange = { controller.setZoomRatio(it) },
+                    valueRange = z.minZoomRatio..z.maxZoomRatio
+                )
+            }
+        }
+        if (exposure != null && exposure.isExposureCompensationSupported) {
+            val range = exposure.exposureCompensationRange
+            Text("Exposure ${ev.roundToInt()}", color = Color.White)
+            Slider(
+                value = ev,
+                onValueChange = {
+                    ev = it
+                    controller.cameraControl?.setExposureCompensationIndex(it.roundToInt())
+                },
+                valueRange = range.lower.toFloat()..range.upper.toFloat()
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (info?.hasFlashUnit() == true) {
+                FilledTonalButton(onClick = {
+                    flash = when (flash) {
+                        ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
+                        ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+                        else -> ImageCapture.FLASH_MODE_OFF
+                    }
+                    controller.imageCaptureFlashMode = flash
+                }) {
+                    Text(when (flash) {
+                        ImageCapture.FLASH_MODE_AUTO -> "Flash auto"
+                        ImageCapture.FLASH_MODE_ON -> "Flash on"
+                        else -> "Flash off"
+                    })
+                }
+            }
             FilledTonalButton(enabled = !saving, onClick = { flip(context, controller) }) { Text("Flip") }
             Button(enabled = !saving, onClick = {
                 saving = true
                 takePhoto(context, controller) { saving = false }
             }) { Text(if (saving) "Saving..." else "Capture") }
+        }
         }
     }
 }
