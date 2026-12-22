@@ -18,13 +18,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
-                    // Two screens only; Navigation Compose can replace this later.
-                    var showCamera by rememberSaveable { mutableStateOf(false) }
-                    if (showCamera) {
-                        BackHandler { showCamera = false }
-                        CameraScreen()
-                    } else {
-                        HomeScreen(onOpenCamera = { showCamera = true })
+                    var screen by rememberSaveable { mutableStateOf("home") }
+                    BackHandler(enabled = screen != "home") { screen = "home" }
+                    when (screen) {
+                        "camera" -> CameraScreen()
+                        "plan" -> PlanScreen(onOpenCamera = { screen = "camera" })
+                        else -> HomeScreen(
+                            onOpenCamera = { screen = "camera" },
+                            onPlan = { screen = "plan" }
+                        )
                     }
                 }
             }
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(onOpenCamera: () -> Unit) {
+private fun HomeScreen(onOpenCamera: () -> Unit, onPlan: () -> Unit) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -44,5 +46,6 @@ private fun HomeScreen(onOpenCamera: () -> Unit) {
         Text("Photos stay on your phone.")
         Spacer(Modifier.height(32.dp))
         Button(onClick = onOpenCamera) { Text("Open camera") }
+        OutlinedButton(onClick = onPlan) { Text("Plan a shoot") }
     }
 }
