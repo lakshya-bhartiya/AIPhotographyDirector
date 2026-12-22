@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun HomeScreen(onOpenCamera: () -> Unit, onPlan: () -> Unit) {
+fun HomeScreen(onOpenCamera: () -> Unit, onPlan: () -> Unit, onGallery: () -> Unit) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -25,5 +25,6 @@ fun HomeScreen(onOpenCamera: () -> Unit, onPlan: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         Button(onClick = onOpenCamera) { Text("Open camera") }
         OutlinedButton(onClick = onPlan) { Text("Plan a shoot") }
+        OutlinedButton(onClick = onGallery) { Text("My gallery") }
     }
 }
