@@ -7,6 +7,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,8 +20,6 @@ import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseLandmark
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
-import kotlin.math.abs
-import kotlin.math.atan2
 
 // Pairs of body points joined by a line.
 private val bones = listOf(
@@ -42,18 +42,27 @@ private fun Pose.point(type: Int): Offset? =
     getPoseLandmark(type)?.takeIf { it.inFrameLikelihood > 0.7f }
         ?.let { Offset(it.position.x, it.position.y) }
 
-private fun advice(pose: Pose?): String {
-    val left = pose?.point(PoseLandmark.LEFT_SHOULDER)
-    val right = pose?.point(PoseLandmark.RIGHT_SHOULDER)
-    if (left == null || right == null) return "Show both shoulders in the frame"
-    val tilt = Math.toDegrees(atan2(abs(left.y - right.y), abs(left.x - right.x)).toDouble())
-    return if (tilt > 8) "Level your shoulders" else "Shoulders look level"
+private fun Pose.arm(types: List<Int>): Arm? {
+    val p = types.map { point(it) ?: return null }
+    return Arm(p[0], p[1], p[2], p[3])
+}
+
+private fun advice(pose: Pose?, target: TargetPose): String {
+    val left = pose?.arm(leftArmPoints)
+    val right = pose?.arm(rightArmPoints)
+    if (left == null || right == null) return "Step back: show your arms and hips"
+    val failed = target.checks.filterNot { it.passed(left, right) }
+    val score = (target.checks.size - failed.size) * 100 / target.checks.size
+    return "$score% match\n" + (failed.firstOrNull()?.tip ?: "Great, hold it!")
 }
 
 @Composable
 fun PoseLayer(controller: LifecycleCameraController) {
     val context = LocalContext.current
     var pose by remember { mutableStateOf<Pose?>(null) }
+
+    var selected by rememberSaveable { mutableStateOf(0) }
+    val target = targetPoses[selected]
 
     DisposableEffect(controller) {
         val detector = PoseDetection.getClient(
@@ -85,10 +94,16 @@ fun PoseLayer(controller: LifecycleCameraController) {
                 }
             }
         }
-        Text(
-            advice(pose), color = Color.White,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp)
-                .background(Color.Black.copy(alpha = 0.6f)).padding(8.dp)
-        )
+        Column(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp)
+                .background(Color.Black.copy(alpha = 0.6f)).padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TextButton(onClick = { selected = (selected + 1) % targetPoses.size }) {
+                Text("Pose: ${target.name} (tap to change)")
+            }
+            Text(target.hint, color = Color.LightGray)
+            Text(advice(pose, target), color = Color.White)
+        }
     }
 }
