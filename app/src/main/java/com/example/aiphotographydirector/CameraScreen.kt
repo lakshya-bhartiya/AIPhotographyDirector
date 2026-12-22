@@ -92,6 +92,7 @@ private fun CameraContent() {
     var ev by remember(info) { mutableStateOf(exposure?.exposureCompensationIndex?.toFloat() ?: 0f) }
     var flash by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
 
+    var reviewUri by remember { mutableStateOf<Uri?>(null) }
     var videoMode by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var seconds by remember { mutableStateOf(0L) }
@@ -175,7 +176,11 @@ private fun CameraContent() {
             Button(enabled = !saving, onClick = {
                 if (!videoMode) {
                     saving = true
-                    takePhoto(context, controller) { saving = false }
+                    reviewUri = null
+                    takePhoto(context, controller) { uri ->
+                        saving = false
+                        reviewUri = uri
+                    }
                 } else if (recording != null) {
                     recording?.stop()
                 } else if (hasMic(context)) {
@@ -193,6 +198,7 @@ private fun CameraContent() {
             }
         }
         }
+        reviewUri?.let { ReviewCard(it, { reviewUri = null }, Modifier.align(Alignment.Center)) }
     }
 }
 
@@ -211,7 +217,7 @@ private fun flip(context: Context, controller: LifecycleCameraController) {
 }
 
 /** Saves a real camera capture to Pictures/AIPhotographyDirector. */
-private fun takePhoto(context: Context, controller: LifecycleCameraController, onDone: () -> Unit) {
+private fun takePhoto(context: Context, controller: LifecycleCameraController, onDone: (Uri?) -> Unit) {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, "APD_${System.currentTimeMillis()}")
         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -223,14 +229,14 @@ private fun takePhoto(context: Context, controller: LifecycleCameraController, o
     try {
         controller.takePicture(options, context.mainExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                toast(context, "Photo saved"); onDone()
+                toast(context, "Photo saved"); onDone(result.savedUri)
             }
             override fun onError(e: ImageCaptureException) {
-                toast(context, "Capture failed: ${e.message}"); onDone()
+                toast(context, "Capture failed: ${e.message}"); onDone(null)
             }
         })
     } catch (e: IllegalStateException) {
-        toast(context, "Camera is not ready"); onDone()
+        toast(context, "Camera is not ready"); onDone(null)
     }
 }
 
