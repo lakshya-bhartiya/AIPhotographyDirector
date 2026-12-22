@@ -1,6 +1,12 @@
 package com.example.aiphotographydirector
 
 import android.Manifest
+import android.annotation.SuppressLint
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.CameraController
+import androidx.camera.view.video.AudioConfig
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -86,6 +92,25 @@ private fun CameraContent() {
     var ev by remember(info) { mutableStateOf(exposure?.exposureCompensationIndex?.toFloat() ?: 0f) }
     var flash by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
 
+    var videoMode by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf<Recording?>(null) }
+    var seconds by remember { mutableStateOf(0L) }
+
+    fun record() {
+        seconds = 0
+        recording = startVideo(context, controller) { event ->
+            if (event is VideoRecordEvent.Status) {
+                seconds = event.recordingStats.recordedDurationNanos / 1_000_000_000
+            } else if (event is VideoRecordEvent.Finalize) {
+                recording = null
+                toast(context, if (event.hasError()) "Recording ended with error ${event.error}" else "Video saved")
+            }
+        }
+    }
+    // Record with or without sound, depending on the user's answer.
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { record() }
+    DisposableEffect(Unit) { onDispose { recording?.stop() } }
+
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { PreviewView(it).apply { this.controller = controller } },
@@ -119,8 +144,17 @@ private fun CameraContent() {
                 valueRange = range.lower.toFloat()..range.upper.toFloat()
             )
         }
+        if (recording != null) {
+            Text("REC %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red)
+        }
+        TextButton(enabled = recording == null && !saving, onClick = {
+            videoMode = !videoMode
+            controller.setEnabledUseCases(
+                if (videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE
+            )
+        }) { Text(if (videoMode) "Switch to photo" else "Switch to video") }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (info?.hasFlashUnit() == true) {
+            if (!videoMode && info?.hasFlashUnit() == true) {
                 FilledTonalButton(onClick = {
                     flash = when (flash) {
                         ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
@@ -136,11 +170,26 @@ private fun CameraContent() {
                     })
                 }
             }
-            FilledTonalButton(enabled = !saving, onClick = { flip(context, controller) }) { Text("Flip") }
+            FilledTonalButton(enabled = !saving && recording == null, onClick = { flip(context, controller) }) { Text("Flip") }
             Button(enabled = !saving, onClick = {
-                saving = true
-                takePhoto(context, controller) { saving = false }
-            }) { Text(if (saving) "Saving..." else "Capture") }
+                if (!videoMode) {
+                    saving = true
+                    takePhoto(context, controller) { saving = false }
+                } else if (recording != null) {
+                    recording?.stop()
+                } else if (hasMic(context)) {
+                    record()
+                } else {
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }) {
+                Text(when {
+                    recording != null -> "Stop"
+                    videoMode -> "Record"
+                    saving -> "Saving..."
+                    else -> "Capture"
+                })
+            }
         }
         }
     }
@@ -181,5 +230,32 @@ private fun takePhoto(context: Context, controller: LifecycleCameraController, o
         })
     } catch (e: IllegalStateException) {
         toast(context, "Camera is not ready"); onDone()
+    }
+}
+
+private fun hasMic(context: Context) =
+    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+/** Records to Movies/AIPhotographyDirector. Returns null if the camera is not ready. */
+@SuppressLint("MissingPermission")
+private fun startVideo(
+    context: Context,
+    controller: LifecycleCameraController,
+    onEvent: (VideoRecordEvent) -> Unit
+): Recording? {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "APD_${System.currentTimeMillis()}")
+        put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/AIPhotographyDirector")
+    }
+    val options = MediaStoreOutputOptions.Builder(
+        context.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    ).setContentValues(values).build()
+    val audio = if (hasMic(context)) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED
+    return try {
+        controller.startRecording(options, audio, context.mainExecutor) { onEvent(it) }
+    } catch (e: IllegalStateException) {
+        toast(context, "Camera is not ready")
+        null
     }
 }
