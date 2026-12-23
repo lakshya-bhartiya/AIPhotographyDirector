@@ -1,6 +1,8 @@
 package com.example.aiphotographydirector.features.pose
 
 
+import com.example.aiphotographydirector.data.PreferencesRepository
+import com.example.aiphotographydirector.data.UserPrefs
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
@@ -48,13 +50,14 @@ private fun Pose.arm(types: List<Int>): Arm? {
     return Arm(p[0], p[1], p[2], p[3])
 }
 
-private fun advice(pose: Pose?, target: TargetPose): String {
+private fun advice(pose: Pose?, target: TargetPose, detailed: Boolean): String {
     val left = pose?.arm(leftArmPoints)
     val right = pose?.arm(rightArmPoints)
     if (left == null || right == null) return "Step back: show your arms and hips"
     val failed = target.checks.filterNot { it.passed(left, right) }
     val score = (target.checks.size - failed.size) * 100 / target.checks.size
-    return "$score% match\n" + (failed.firstOrNull()?.tip ?: "Great, hold it!")
+    return "$score% match\n" + (if (failed.isEmpty()) "Great, hold it!"
+        else failed.take(if (detailed) failed.size else 1).joinToString("\n") { it.tip })
 }
 
 @Composable
@@ -64,6 +67,7 @@ fun PoseLayer(controller: LifecycleCameraController) {
 
     var selected by rememberSaveable { mutableStateOf(0) }
     val target = targetPoses[selected]
+    val prefs by remember { PreferencesRepository(context).prefs }.collectAsState(initial = UserPrefs())
 
     DisposableEffect(controller) {
         val detector = PoseDetection.getClient(
@@ -104,7 +108,7 @@ fun PoseLayer(controller: LifecycleCameraController) {
                 Text("Pose: ${target.name} (tap to change)")
             }
             Text(target.hint, color = Color.LightGray)
-            Text(advice(pose, target), color = Color.White)
+            Text(advice(pose, target, prefs.detailed), color = Color.White)
         }
     }
 }

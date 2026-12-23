@@ -40,11 +40,12 @@ private val categories = listOf(
         "1.5 m", "Head and shoulders, centred", "Plain light wall")
 )
 
+internal val categoryNames = categories.map { it.name }
 private val places = listOf("Outdoor", "Indoor")
 private val modes = listOf("Photographer", "Selfie / tripod")
 
 @Composable
-private fun Choices(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun Choices(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, name ->
             if (i == selected) Button(onClick = {}) { Text(name) }
@@ -64,10 +65,10 @@ private fun Section(title: String, body: String) {
 }
 
 @Composable
-fun PlanScreen(onOpenCamera: () -> Unit, onStartSession: (String, String, String) -> Unit) {
-    var category by rememberSaveable { mutableStateOf(0) }
+fun PlanScreen(onOpenCamera: () -> Unit, onStartSession: (String, String, String) -> Unit, startCategory: Int = 0, startMode: Int = 0) {
+    var category by rememberSaveable { mutableStateOf(startCategory) }
     var place by rememberSaveable { mutableStateOf(0) }
-    var mode by rememberSaveable { mutableStateOf(0) }
+    var mode by rememberSaveable { mutableStateOf(startMode) }
     val c = categories[category]
     val selfie = mode == 1
 
