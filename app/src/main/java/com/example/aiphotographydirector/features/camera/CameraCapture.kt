@@ -41,7 +41,7 @@ internal fun toast(context: Context, text: String) =
     Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
 internal fun flip(context: Context, controller: LifecycleCameraController) {
-    val next = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
+    val next = if (controller.cameraInfo?.lensFacing == CameraSelector.LENS_FACING_BACK)
         CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     try {
         if (controller.hasCamera(next)) controller.cameraSelector = next

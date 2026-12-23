@@ -3,6 +3,7 @@ package com.example.aiphotographydirector.features.camera
 import android.app.Application
 import android.net.Uri
 import androidx.camera.core.ImageCapture
+import androidx.camera.video.Quality
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,8 @@ private val saveScope = CoroutineScope(Dispatchers.IO)
 class CameraViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
     var videoMode by mutableStateOf(false)
     var flash by mutableStateOf(ImageCapture.FLASH_MODE_OFF)
+    var timer by mutableStateOf(0)
+    var quality by mutableStateOf<Quality?>(null)
     var reviewUri by mutableStateOf<Uri?>(null)
 
     private val sessionId: Long = handle["session"] ?: -1L

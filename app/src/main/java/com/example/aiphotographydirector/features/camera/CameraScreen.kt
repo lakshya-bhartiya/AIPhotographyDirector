@@ -1,5 +1,11 @@
 package com.example.aiphotographydirector.features.camera
 
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aiphotographydirector.features.pose.PoseLayer
 import com.example.aiphotographydirector.features.review.ReviewCard
@@ -84,6 +90,7 @@ private fun CameraContent() {
             else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
         )
         controller.imageCaptureFlashMode = vm.flash
+        vm.quality?.let { controller.videoCaptureQualitySelector = qualitySelector(it) }
     }
     var saving by remember { mutableStateOf(false) }
 
@@ -123,6 +130,29 @@ private fun CameraContent() {
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { record() }
     DisposableEffect(Unit) { onDispose { recording?.stop() } }
 
+    var countdown by remember { mutableStateOf(0) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun shoot() {
+        if (!vm.videoMode) {
+            saving = true
+            vm.reviewUri = null
+            takePhoto(context, controller) { uri ->
+                saving = false
+                vm.reviewUri = uri
+                uri?.let(vm::addCapture)
+            }
+        } else if (recording != null) {
+            recording?.stop()
+        } else if (hasMic(context)) {
+            record()
+        } else {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val idle = recording == null && !saving && countdown == 0
+
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { PreviewView(it).apply { this.controller = controller } },
@@ -160,12 +190,22 @@ private fun CameraContent() {
         if (recording != null) {
             Text("REC %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red)
         }
-        TextButton(enabled = recording == null && !saving, onClick = {
+        TextButton(enabled = idle, onClick = {
             vm.videoMode = !vm.videoMode
             controller.setEnabledUseCases(
                 if (vm.videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             )
         }) { Text(if (vm.videoMode) "Switch to photo" else "Switch to video") }
+        Row {
+            TextButton(enabled = idle, onClick = {
+                vm.timer = when (vm.timer) { 0 -> 3; 3 -> 10; else -> 0 }
+            }) { Text(if (vm.timer == 0) "Timer off" else "Timer ${vm.timer}s") }
+            LensButton(info, idle) { controller.cameraSelector = it }
+            if (vm.videoMode) QualityButton(info, vm.quality, idle) {
+                vm.quality = it
+                controller.videoCaptureQualitySelector = qualitySelector(it)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!vm.videoMode && info?.hasFlashUnit() == true) {
                 FilledTonalButton(onClick = {
@@ -183,25 +223,26 @@ private fun CameraContent() {
                     })
                 }
             }
-            FilledTonalButton(enabled = !saving && recording == null, onClick = { flip(context, controller) }) { Text("Flip") }
+            FilledTonalButton(enabled = idle, onClick = { flip(context, controller) }) { Text("Flip") }
             Button(enabled = !saving, onClick = {
-                if (!vm.videoMode) {
-                    saving = true
-                    vm.reviewUri = null
-                    takePhoto(context, controller) { uri ->
-                        saving = false
-                        vm.reviewUri = uri
-                        uri?.let(vm::addCapture)
-                    }
-                } else if (recording != null) {
-                    recording?.stop()
-                } else if (hasMic(context)) {
-                    record()
+                if (countdown > 0) {
+                    countdownJob?.cancel()
+                    countdown = 0
+                } else if (vm.timer == 0 || recording != null) {
+                    shoot()
                 } else {
-                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    countdownJob = scope.launch {
+                        for (left in vm.timer downTo 1) {
+                            countdown = left
+                            delay(1000)
+                        }
+                        countdown = 0
+                        shoot()
+                    }
                 }
             }) {
                 Text(when {
+                    countdown > 0 -> "Cancel ($countdown)"
                     recording != null -> "Stop"
                     vm.videoMode -> "Record"
                     saving -> "Saving..."
@@ -214,3 +255,6 @@ private fun CameraContent() {
     }
 }
 
+
+private fun qualitySelector(q: Quality) =
+    QualitySelector.from(q, FallbackStrategy.lowerQualityOrHigherThan(q))
