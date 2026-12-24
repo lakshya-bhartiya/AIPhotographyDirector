@@ -50,6 +50,14 @@ val targetPoses = listOf(
     TargetPose("Celebrate", "Raise both hands above your shoulders", listOf(
         Check("Raise both hands higher") { l, r -> l.raised && r.raised },
         level
+    )),
+    TargetPose("Both hands on hips", "Hands on hips, elbows out", listOf(
+        level,
+        Check("Place both hands on your hips") { l, r -> l.onHip && r.onHip }
+    )),
+    TargetPose("Wave", "Raise one hand, relax the other arm", listOf(
+        Check("Raise one hand above your shoulder") { l, r -> l.raised != r.raised },
+        Check("Keep the other arm straight") { l, r -> l.straight || r.straight }
     ))
 )
 

@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -86,7 +88,9 @@ fun PoseLayer(controller: LifecycleCameraController) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    var frame by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(Modifier.fillMaxSize().onSizeChanged { frame = it }) {
         Canvas(Modifier.fillMaxSize()) {
             val p = pose ?: return@Canvas
             bones.forEach { (a, b) ->
@@ -107,8 +111,15 @@ fun PoseLayer(controller: LifecycleCameraController) {
             TextButton(onClick = { selected = (selected + 1) % targetPoses.size }) {
                 Text("Pose: ${target.name} (tap to change)")
             }
+            ReferenceFigure(target.name)
             Text(target.hint, color = Color.LightGray)
-            Text(advice(pose, target, prefs.detailed), color = Color.White)
+            val selfie = prefs.mode == 1
+            val framing = framingTip(
+                pose?.point(PoseLandmark.NOSE), pose?.point(PoseLandmark.LEFT_SHOULDER),
+                pose?.point(PoseLandmark.RIGHT_SHOULDER), frame, selfie
+            )
+            Text((if (selfie) "Setup: " else "Photographer: ") + framing, color = Color.Cyan)
+            Text((if (selfie) "You: " else "Subject: ") + advice(pose, target, prefs.detailed), color = Color.White)
         }
     }
 }
