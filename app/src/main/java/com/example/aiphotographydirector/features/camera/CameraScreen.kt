@@ -1,6 +1,7 @@
 package com.example.aiphotographydirector.features.camera
 
 import androidx.camera.video.FallbackStrategy
+import com.example.aiphotographydirector.features.videography.VideoDirector
 import com.example.aiphotographydirector.features.scene.SceneButton
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -161,6 +162,7 @@ private fun CameraContent() {
             modifier = Modifier.fillMaxSize()
         )
         if (!vm.videoMode) PoseLayer(controller)
+        else VideoDirector(recording != null, seconds, Modifier.align(Alignment.TopCenter))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.5f))
