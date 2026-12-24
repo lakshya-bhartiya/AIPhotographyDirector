@@ -1,6 +1,7 @@
 package com.example.aiphotographydirector.features.camera
 
 import androidx.camera.video.FallbackStrategy
+import com.example.aiphotographydirector.features.scene.SceneButton
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import kotlinx.coroutines.Job
@@ -93,6 +94,7 @@ private fun CameraContent() {
         vm.quality?.let { controller.videoCaptureQualitySelector = qualitySelector(it) }
     }
     var saving by remember { mutableStateOf(false) }
+    val previewView = remember { PreviewView(context) }
 
     // Binds the camera to the lifecycle and releases it when leaving this screen.
     DisposableEffect(owner) {
@@ -155,7 +157,7 @@ private fun CameraContent() {
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(
-            factory = { PreviewView(it).apply { this.controller = controller } },
+            factory = { previewView.apply { this.controller = controller } },
             modifier = Modifier.fillMaxSize()
         )
         if (!vm.videoMode) PoseLayer(controller)
@@ -196,6 +198,7 @@ private fun CameraContent() {
                 if (vm.videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             )
         }) { Text(if (vm.videoMode) "Switch to photo" else "Switch to video") }
+        SceneButton(previewView, idle)
         Row {
             TextButton(enabled = idle, onClick = {
                 vm.timer = when (vm.timer) { 0 -> 3; 3 -> 10; else -> 0 }
