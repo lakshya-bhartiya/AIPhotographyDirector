@@ -1,32 +1,41 @@
 package com.example.aiphotographydirector.features.home
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.aiphotographydirector.R
+
+@Composable
+private fun MenuCard(title: String, detail: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
 
 @Composable
 fun HomeScreen(onOpenCamera: () -> Unit, onPlan: () -> Unit, onGallery: () -> Unit, onSessions: () -> Unit, onSettings: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("AI Photography Director", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(12.dp))
-        Text("Photos stay on your phone.")
-        Spacer(Modifier.height(32.dp))
-        Button(onClick = onOpenCamera) { Text("Open camera") }
-        OutlinedButton(onClick = onPlan) { Text("Plan a shoot") }
-        OutlinedButton(onClick = onGallery) { Text("My gallery") }
-        OutlinedButton(onClick = onSessions) { Text("My sessions") }
+        Image(painterResource(R.drawable.ic_logo), null, Modifier.size(120.dp))
+        Text("AI Photography Director", style = MaterialTheme.typography.headlineSmall)
+        MenuCard("Camera", "Photo and video with live guidance", onOpenCamera)
+        MenuCard("Plan a shoot", "Shot ideas, distance and lighting", onPlan)
+        MenuCard("My gallery", "Your photos and videos", onGallery)
+        MenuCard("My sessions", "Review and pick the best shot", onSessions)
         TextButton(onClick = onSettings) { Text("Settings") }
     }
 }

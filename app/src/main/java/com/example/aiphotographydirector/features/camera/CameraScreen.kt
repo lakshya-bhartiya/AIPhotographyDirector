@@ -1,6 +1,7 @@
 package com.example.aiphotographydirector.features.camera
 
 import androidx.camera.video.FallbackStrategy
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.aiphotographydirector.features.videography.VideoDirector
 import com.example.aiphotographydirector.features.scene.SceneButton
 import androidx.camera.video.Quality
@@ -95,6 +96,7 @@ private fun CameraContent() {
         vm.quality?.let { controller.videoCaptureQualitySelector = qualitySelector(it) }
     }
     var saving by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val previewView = remember { PreviewView(context) }
 
     // Binds the camera to the lifecycle and releases it when leaving this screen.
@@ -169,6 +171,7 @@ private fun CameraContent() {
                 .navigationBarsPadding().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+        if (expanded) {
         zoom?.let { z ->
             if (z.maxZoomRatio > z.minZoomRatio) {
                 Text("Zoom ${(z.zoomRatio * 10).roundToInt() / 10f}x", color = Color.White)
@@ -191,6 +194,7 @@ private fun CameraContent() {
                 valueRange = range.lower.toFloat()..range.upper.toFloat()
             )
         }
+        }
         if (recording != null) {
             Text("REC %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red)
         }
@@ -200,6 +204,8 @@ private fun CameraContent() {
                 if (vm.videoMode) CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             )
         }) { Text(if (vm.videoMode) "Switch to photo" else "Switch to video") }
+        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide controls" else "More controls") }
+        if (expanded) {
         SceneButton(previewView, idle)
         Row {
             TextButton(enabled = idle, onClick = {
@@ -210,6 +216,7 @@ private fun CameraContent() {
                 vm.quality = it
                 controller.videoCaptureQualitySelector = qualitySelector(it)
             }
+        }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!vm.videoMode && info?.hasFlashUnit() == true) {

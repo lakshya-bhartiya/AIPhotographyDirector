@@ -2,7 +2,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <application android:label="@string/app_name" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:theme="@style/Theme.APD.Splash">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

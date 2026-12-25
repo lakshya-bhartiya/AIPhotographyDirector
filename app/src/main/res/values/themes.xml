@@ -1,0 +1,8 @@
+<resources>
+    <color name="logo_background">#15161A</color>
+    <style name="Theme.APD.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/logo_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_logo</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
+    </style>
+</resources>
