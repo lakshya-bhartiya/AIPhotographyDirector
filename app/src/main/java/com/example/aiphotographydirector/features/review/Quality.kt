@@ -5,6 +5,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.media.ExifInterface
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import kotlin.math.abs
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,8 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** Reads a small copy of the photo. The original is never changed. */
-private fun loadSmall(context: Context, uri: Uri): Bitmap? {
+/** Reads a reduced copy of the photo. The original is never changed. */
+private fun load(context: Context, uri: Uri): Bitmap? {
     fun decode(options: BitmapFactory.Options) =
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 
@@ -24,13 +30,27 @@ private fun loadSmall(context: Context, uri: Uri): Bitmap? {
     decode(bounds)
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-    val full = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-    // Same size every time, so the blur score is comparable between photos.
-    val scale = 640f / maxOf(full.width, full.height)
-    return Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
+    val full = decode(BitmapFactory.Options().apply { inSampleSize = sample }) 
+    return full
 }
 
-private fun review(bitmap: Bitmap): String {
+class Report(val text: String, val score: Int)
+
+/** Call from a background thread. */
+fun analyze(context: Context, uri: Uri): Report? {
+    val full = load(context, uri) ?: return null
+    // Same size every time, so the blur score is comparable between photos.
+    val scale = 640f / maxOf(full.width, full.height)
+    val bitmap = Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
+    // Camera photos are often stored sideways, with the rotation noted in EXIF.
+    val rotation = context.contentResolver.openInputStream(uri)?.use {
+        when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270
+            else -> 0
+        }
+    } ?: 0
     val w = bitmap.width
     val h = bitmap.height
     val pixels = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
@@ -67,7 +87,38 @@ private fun review(bitmap: Bitmap): String {
         clipped > 8 -> "Some highlights are washed out"
         else -> "Brightness looks fine"
     }
-    return "$blur (score ${sharpness.roundToInt()})\n$light (level ${mean.roundToInt()})"
+
+    val detector = FaceDetection.getClient(
+        FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+            .build()
+    )
+    val faces = try {
+        Tasks.await(detector.process(InputImage.fromBitmap(full, rotation)))
+    } finally {
+        detector.close()
+    }
+    val sideways = rotation == 90 || rotation == 270
+    val width = if (sideways) full.height else full.width
+    val height = if (sideways) full.width else full.height
+
+    // The least open eye among all faces decides.
+    val eyes = faces.flatMap { listOfNotNull(it.leftEyeOpenProbability, it.rightEyeOpenProbability) }.minOrNull()
+    val face = when {
+        faces.isEmpty() -> "No face found"
+        eyes != null && eyes < 0.4f -> "Eyes may be closed"
+        faces.any { it.boundingBox.top < height * 0.02f } -> "A head may be cut off at the top"
+        faces.size == 1 && faces[0].boundingBox.centerX() !in (width / 5)..(width * 4 / 5) ->
+            "Face is close to the side edge"
+        else -> "${faces.size} face(s) visible"
+    }
+    val score = (minOf(sharpness / 200, 1.0) * 40 +
+        (1 - minOf(abs(mean - 125) / 125, 1.0)) * 30 +
+        if (faces.isEmpty()) 0.0 else (eyes ?: 0.5f) * 30.0).roundToInt()
+    return Report(
+        "$blur (score ${sharpness.roundToInt()})\n$light (level ${mean.roundToInt()})\n$face", score
+    )
 }
 
 @Composable
@@ -76,7 +127,7 @@ fun ReviewCard(uri: Uri, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var result by remember(uri) { mutableStateOf("Checking photo...") }
     LaunchedEffect(uri) {
         result = withContext(Dispatchers.Default) {
-            runCatching { loadSmall(context, uri)?.let(::review) }.getOrNull() ?: "Could not check this photo"
+            runCatching { analyze(context, uri)?.text }.getOrNull() ?: "Could not check this photo"
         }
     }
     Card(modifier.padding(24.dp)) {

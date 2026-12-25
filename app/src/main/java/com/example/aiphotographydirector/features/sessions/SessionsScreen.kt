@@ -15,6 +15,11 @@ import com.example.aiphotographydirector.data.MediaItem
 import com.example.aiphotographydirector.data.local.Session
 import com.example.aiphotographydirector.features.gallery.Thumbnail
 import com.example.aiphotographydirector.features.gallery.open
+import com.example.aiphotographydirector.features.review.Report
+import com.example.aiphotographydirector.features.review.analyze
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -48,10 +53,28 @@ fun SessionsScreen() {
     } else {
         BackHandler { selected = null }
         val files by produceState(emptyList<MediaItem>(), session.id) { value = vm.files(session.id) }
+        val scope = rememberCoroutineScope()
+        var best by remember(session.id) { mutableStateOf<Pair<MediaItem, Report>?>(null) }
+        var status by remember(session.id) { mutableStateOf("") }
         LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(title(session), style = MaterialTheme.typography.titleLarge) }
             item { Text("${session.place}, ${session.mode}, ${files.size} file(s)") }
+            item {
+                Button(enabled = files.any { !it.isVideo } && status != "Checking...", onClick = {
+                    status = "Checking..."
+                    scope.launch {
+                        best = withContext(Dispatchers.Default) {
+                            files.filterNot { it.isVideo }.mapNotNull { file ->
+                                runCatching { analyze(context, file.uri) }.getOrNull()?.let { file to it }
+                            }.maxByOrNull { it.second.score }
+                        }
+                        status = if (best == null) "Could not check these photos" else ""
+                    }
+                }) { Text("Pick best photo") }
+                if (status.isNotEmpty()) Text(status)
+            }
             items(files, key = { it.uri.toString() }) { file ->
+                best?.takeIf { it.first == file }?.let { Text("★ Best shot\n${it.second.text}") }
                 Box(Modifier.fillMaxWidth().height(220.dp).clickable { open(context, file) }) { Thumbnail(file) }
             }
         }
