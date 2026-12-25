@@ -3,8 +3,6 @@ package com.example.aiphotographydirector.features.pose
 
 import com.example.aiphotographydirector.data.PreferencesRepository
 import com.example.aiphotographydirector.data.UserPrefs
-import androidx.camera.mlkit.vision.MlKitAnalyzer
-import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,38 +19,22 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.pose.Pose
-import com.google.mlkit.vision.pose.PoseDetection
-import com.google.mlkit.vision.pose.PoseLandmark
-import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import java.util.concurrent.Executors
 
 // Pairs of body points joined by a line.
 private val bones = listOf(
-    PoseLandmark.LEFT_SHOULDER to PoseLandmark.RIGHT_SHOULDER,
-    PoseLandmark.LEFT_HIP to PoseLandmark.RIGHT_HIP,
-    PoseLandmark.LEFT_SHOULDER to PoseLandmark.LEFT_HIP,
-    PoseLandmark.RIGHT_SHOULDER to PoseLandmark.RIGHT_HIP,
-    PoseLandmark.LEFT_SHOULDER to PoseLandmark.LEFT_ELBOW,
-    PoseLandmark.LEFT_ELBOW to PoseLandmark.LEFT_WRIST,
-    PoseLandmark.RIGHT_SHOULDER to PoseLandmark.RIGHT_ELBOW,
-    PoseLandmark.RIGHT_ELBOW to PoseLandmark.RIGHT_WRIST,
-    PoseLandmark.LEFT_HIP to PoseLandmark.LEFT_KNEE,
-    PoseLandmark.LEFT_KNEE to PoseLandmark.LEFT_ANKLE,
-    PoseLandmark.RIGHT_HIP to PoseLandmark.RIGHT_KNEE,
-    PoseLandmark.RIGHT_KNEE to PoseLandmark.RIGHT_ANKLE
+    11 to 12, 23 to 24, 11 to 23, 12 to 24, 11 to 13, 13 to 15,
+    12 to 14, 14 to 16, 23 to 25, 25 to 27, 24 to 26, 26 to 28
 )
 
-/** Returns the point only if ML Kit is reasonably sure it is in the frame. */
-private fun Pose.point(type: Int): Offset? =
-    getPoseLandmark(type)?.takeIf { it.inFrameLikelihood > 0.7f }
-        ?.let { Offset(it.position.x, it.position.y) }
+private fun Body.point(type: Int): Offset? = points[type]
 
-private fun Pose.arm(types: List<Int>): Arm? {
+private fun Body.arm(types: List<Int>): Arm? {
     val p = types.map { point(it) ?: return null }
     return Arm(p[0], p[1], p[2], p[3])
 }
 
-private fun advice(pose: Pose?, target: TargetPose, detailed: Boolean): String {
+private fun advice(pose: Body?, target: TargetPose, detailed: Boolean): String {
     val left = pose?.arm(leftArmPoints)
     val right = pose?.arm(rightArmPoints)
     if (left == null || right == null) return "Step back: show your arms and hips"
@@ -65,26 +47,27 @@ private fun advice(pose: Pose?, target: TargetPose, detailed: Boolean): String {
 @Composable
 fun PoseLayer(controller: LifecycleCameraController) {
     val context = LocalContext.current
-    var pose by remember { mutableStateOf<Pose?>(null) }
+    var latest by remember { mutableStateOf<PoseFrame?>(null) }
+    val pose = latest?.body
+    var debug by rememberSaveable { mutableStateOf(false) }
+    var showGuide by rememberSaveable { mutableStateOf(true) }
 
     var selected by rememberSaveable { mutableStateOf(0) }
     val target = targetPoses[selected]
     val prefs by remember { PreferencesRepository(context).prefs }.collectAsState(initial = UserPrefs())
 
     DisposableEffect(controller) {
-        val detector = PoseDetection.getClient(
-            PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build()
-        )
-        // MlKitAnalyzer converts points to preview coordinates and closes each frame.
-        controller.setImageAnalysisAnalyzer(
-            context.mainExecutor,
-            MlKitAnalyzer(
-                listOf(detector), CameraController.COORDINATE_SYSTEM_VIEW_REFERENCED, context.mainExecutor
-            ) { result -> pose = result.getValue(detector) }
-        )
+        val executor = Executors.newSingleThreadExecutor()
+        var active = true
+        val detector = PoseDetector(context.applicationContext) { result ->
+            context.mainExecutor.execute { if (active) latest = result }
+        }
+        controller.setImageAnalysisAnalyzer(executor, detector)
         onDispose {
+            active = false
             controller.clearImageAnalysisAnalyzer()
-            detector.close()
+            executor.execute { detector.close() }
+            executor.shutdown()
         }
     }
 
@@ -92,6 +75,12 @@ fun PoseLayer(controller: LifecycleCameraController) {
 
     Box(Modifier.fillMaxSize().onSizeChanged { frame = it }) {
         Canvas(Modifier.fillMaxSize()) {
+            val outline = latest?.outline.orEmpty()
+            if (debug && outline.size == 4) {
+                // Should follow the camera image edges (they may lie off screen).
+                for (i in 0..3) drawLine(Color.Red, outline[i], outline[(i + 1) % 4], strokeWidth = 8f)
+                pose?.points?.values?.forEach { drawCircle(Color.Magenta, 12f, it) }
+            }
             val p = pose ?: return@Canvas
             bones.forEach { (a, b) ->
                 val start = p.point(a)
@@ -108,6 +97,13 @@ fun PoseLayer(controller: LifecycleCameraController) {
                 .background(Color.Black.copy(alpha = 0.6f)).padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Text(if (pose == null) "No person detected (show head and shoulders)" else "Person detected", color = Color.White)
+            Row {
+                TextButton(onClick = { showGuide = !showGuide }) { Text(if (showGuide) "Hide guide" else "Show guide") }
+                TextButton(onClick = { debug = !debug }) { Text("Debug") }
+            }
+            if (debug) Text(latest?.debug ?: "Waiting for camera", color = Color.White)
+            if (showGuide) {
             TextButton(onClick = { selected = (selected + 1) % targetPoses.size }) {
                 Text("Pose: ${target.name} (tap to change)")
             }
@@ -115,11 +111,12 @@ fun PoseLayer(controller: LifecycleCameraController) {
             Text(target.hint, color = Color.LightGray)
             val selfie = prefs.mode == 1
             val framing = framingTip(
-                pose?.point(PoseLandmark.NOSE), pose?.point(PoseLandmark.LEFT_SHOULDER),
-                pose?.point(PoseLandmark.RIGHT_SHOULDER), frame, selfie
+                pose?.point(0), pose?.point(11),
+                pose?.point(12), frame, selfie
             )
             Text((if (selfie) "Setup: " else "Photographer: ") + framing, color = Color.Cyan)
             Text((if (selfie) "You: " else "Subject: ") + advice(pose, target, prefs.detailed), color = Color.White)
+            }
         }
     }
 }

@@ -2,7 +2,6 @@ package com.example.aiphotographydirector.features.pose
 
 
 import androidx.compose.ui.geometry.Offset
-import com.google.mlkit.vision.pose.PoseLandmark
 import kotlin.math.abs
 import kotlin.math.atan2
 
@@ -61,5 +60,6 @@ val targetPoses = listOf(
     ))
 )
 
-val leftArmPoints = listOf(PoseLandmark.LEFT_SHOULDER, PoseLandmark.LEFT_ELBOW, PoseLandmark.LEFT_WRIST, PoseLandmark.LEFT_HIP)
-val rightArmPoints = listOf(PoseLandmark.RIGHT_SHOULDER, PoseLandmark.RIGHT_ELBOW, PoseLandmark.RIGHT_WRIST, PoseLandmark.RIGHT_HIP)
+// Shoulder, elbow, wrist, hip.
+val leftArmPoints = listOf(11, 13, 15, 23)
+val rightArmPoints = listOf(12, 14, 16, 24)
